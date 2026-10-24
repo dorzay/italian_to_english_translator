@@ -1,0 +1,15 @@
+# environments and caches
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+
+# your documents and everything generated from them
+input/
+work/
+eval/
+translated/
+*.en.pdf
+*.en.pdf.json

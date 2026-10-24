@@ -1,0 +1,21 @@
+[project]
+name = "italian-to-english-translator"
+version = "0.2.0"
+description = "Translate Italian medical/scientific PDFs to English while keeping layout, images and figure text in place, using a Claude subscription."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "pillow>=10.0",
+    "pymupdf>=1.24",
+]
+
+[project.optional-dependencies]
+ui = ["gradio>=6.0"]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]
