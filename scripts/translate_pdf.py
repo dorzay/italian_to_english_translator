@@ -93,26 +93,72 @@ def known_translations(work, glossary, model, effort):
     return memo
 
 
-def translate_chunk(path, out_dir, model, effort, glossary, memo=None):
-    out = out_dir / path.name
-    src = json.loads(path.read_text())
-    stamp = out.with_suffix(".sha")
-    digest = chunk_digest(path.read_text(), glossary, model, effort)
-    if out.exists() and stamp.exists() and stamp.read_text() == digest:
-        return  # cached: same source text, glossary and model as when it was translated
-    data = {k: memo[v] for k, v in src.items() if v in (memo or {})}  # blocks translated before, in another chunk
+RETRY_NOTE = ("Some earlier translations were wrong (left in Italian, mixed up, or changed numbers). "
+              "Translate each fragment faithfully, one by one.\n")
+
+
+def translate_blocks(src, model, effort, glossary, known=None):
+    """{id: italian} -> {id: english}. Blocks in `known` (id -> english) are taken as they are; the others are sent
+    to the model, and those failing validation are retried in small batches, then one at a time."""
+    data = dict(known or {})
     todo = {k: v for k, v in src.items() if k not in data}
     if todo:
         data.update(ask(todo, model, effort, glossary))
-    note = "Some earlier translations were wrong (left in Italian, mixed up, or changed numbers). Translate each fragment faithfully, one by one.\n"
-    for size in (6, 1):  # retry failing blocks in small batches, then one at a time
-        bad = sorted(check(src, data))
+    for size in (6, 1):
+        bad = sorted(check(src, data) & set(todo))  # known blocks were already retried when first translated
         for i in range(0, len(bad), size):
-            part = {k: src[k] for k in bad[i:i + size]}
-            data.update(ask(part, model, effort, glossary, note))
+            data.update(ask({k: src[k] for k in bad[i:i + size]}, model, effort, glossary, RETRY_NOTE))
+    return data
+
+
+def is_cached(path, out_dir, digest):
+    stamp = (out_dir / path.name).with_suffix(".sha")
+    return (out_dir / path.name).exists() and stamp.exists() and stamp.read_text() == digest
+
+
+def translate_new_blocks(chunks, out_dir, memo, model, effort, glossary, jobs, limit=6000):
+    """After a re-extraction: translate the blocks that no earlier run translated, in document order and in batches
+    of normal chunk size, and add them to memo. A change touching a few blocks on many pages then costs a few calls
+    instead of one call per chunk."""
+    new, seen = {}, set(memo)
+    for path in chunks:
+        if is_cached(path, out_dir, chunk_digest(path.read_text(), glossary, model, effort)):
+            continue
+        for k, v in json.loads(path.read_text()).items():
+            if v not in seen:
+                new[k] = v
+                seen.add(v)
+    batches, cur, size = [], {}, 0
+    for k, v in new.items():
+        cur[k] = v
+        size += len(v)
+        if size >= limit:
+            batches.append(cur)
+            cur, size = {}, 0
+    if cur:
+        batches.append(cur)
+    if not batches:
+        return
+    print(f"STAGE translating {len(new)} new blocks in {len(batches)} batches", flush=True)
+    with ThreadPoolExecutor(jobs) as ex:
+        futures = {ex.submit(translate_blocks, b, model, effort, glossary): b for b in batches}
+        for i, f in enumerate(as_completed(futures), 1):
+            batch, data = futures[f], f.result()
+            memo.update({v: data[k] for k, v in batch.items()})
+            print(f"PROGRESS {i}/{len(batches)}", flush=True)
+
+
+def translate_chunk(path, out_dir, model, effort, glossary, memo=None):
+    out = out_dir / path.name
+    src = json.loads(path.read_text())
+    digest = chunk_digest(path.read_text(), glossary, model, effort)
+    if is_cached(path, out_dir, digest):
+        return  # cached: same source text, glossary and model as when it was translated
+    known = {k: memo[v] for k, v in src.items() if v in (memo or {})}  # translated before, in another chunk
+    data = translate_blocks(src, model, effort, glossary, known)
     out.write_text(json.dumps(data, ensure_ascii=False))
-    stamp.write_text(digest)
-    left = check(src, data)
+    out.with_suffix(".sha").write_text(digest)
+    left = check(src, data) - set(known)
     if left:
         print(f"WARN {path.name}: {len(left)} block(s) still fail validation: {sorted(left)[:4]}", flush=True)
 
@@ -163,6 +209,7 @@ def main():
             old.with_suffix(".sha").unlink(missing_ok=True)
     if memo:
         print(f"reusing {len(memo)} block translations from the cache", flush=True)
+        translate_new_blocks(chunks, out_dir, memo, args.model, args.effort, glossary, args.jobs)
     print(f"STAGE translating {len(chunks)} chunks with {args.model}" + (f" ({args.effort})" if args.effort else ""), flush=True)
     with ThreadPoolExecutor(args.jobs) as ex:
         futures = [ex.submit(translate_chunk, c, out_dir, args.model, args.effort, glossary, memo) for c in chunks]

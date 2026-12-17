@@ -97,6 +97,8 @@ def span_html(span, sup=False):
 
 def is_bullet(span, followed_by_text):
     text = span["text"].strip()
+    if text[:1] in "([{\"'“‘«":  # an opening bracket or quote before a style change, not a bullet: "(<i>firm</i>)"
+        return False
     return bool(text) and (not re.search(r"[^\W_]", text) or (text == "o" and followed_by_text))
 
 
@@ -149,9 +151,12 @@ def block_html(block):
 def join_baseline(block):
     """PyMuPDF sometimes emits one visual line as several lines (e.g. a bullet glyph apart from its text)."""
     lines = []
-    for line in sorted(block["lines"], key=lambda l: (round(l["spans"][0]["origin"][1] / 1.5), l["bbox"][0])):
-        if lines and abs(lines[-1]["spans"][0]["origin"][1] - line["spans"][0]["origin"][1]) < 1.5:
-            lines[-1]["spans"] += line["spans"]
+    for line in sorted(block["lines"], key=lambda l: (l["spans"][0]["origin"][1], l["bbox"][0])):
+        size = max(s["size"] for s in line["spans"])
+        # a bullet glyph in another font can sit up to ~1.6pt off its text's baseline; lines are ~1.1 x size apart
+        if lines and abs(lines[-1]["spans"][0]["origin"][1] - line["spans"][0]["origin"][1]) < max(1.5, 0.2 * size):
+            # left to right: a bullet set in another font can sit a little lower and sort after its text
+            lines[-1]["spans"] = sorted(lines[-1]["spans"] + line["spans"], key=lambda s: s["bbox"][0])
             lines[-1]["bbox"] = tuple(map(min, lines[-1]["bbox"][:2], line["bbox"][:2])) + tuple(
                 map(max, lines[-1]["bbox"][2:], line["bbox"][2:]))
         else:

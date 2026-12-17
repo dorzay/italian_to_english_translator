@@ -39,3 +39,10 @@ def test_missing_glyphs_fall_back_to_a_symbol_font():
     assert not typeset.font(True, 0).has_glyph(ord("α"))  # PT Serif has no Greek
     runs = typeset.segments("α", True, 0)
     assert runs and runs[0][1] is not typeset.font(True, 0)
+
+
+def test_with_no_room_below_a_line_shrinks_past_the_usual_minimum_rather_than_overflow():
+    text = words("According to the layer of the wall from which they originate and the direction of growth, the following are distinguished:")
+    full = typeset.line_width(typeset.layout(text, [1e6], True, 11)[0], True, 11)
+    lines, scale = typeset.fit(text, [0.68 * full], True, 11)  # needs about 0.68: below MIN_SCALE
+    assert len(lines) == 1 and typeset.MIN_SCALE > scale >= 0.61

@@ -123,8 +123,14 @@ def fit(words, widths, serif, size, spill=0):
     while True:
         lines = layout(words, widths, serif, size * scale)
         if len(lines) <= n or scale <= MIN_SCALE:
-            return lines, scale
+            break
         scale = round(scale - 0.03, 2)
+    if len(lines) > n + spill:  # it would run into the text below: a smaller font is the lesser evil
+        for last in (0.67, 0.64, 0.61):
+            smaller = layout(words, widths, serif, size * last)
+            if len(smaller) <= n:
+                return smaller, last
+    return lines, scale
 
 
 def line_width(line, serif, size):
