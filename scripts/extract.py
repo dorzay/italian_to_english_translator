@@ -97,7 +97,7 @@ def block_html(block):
         lines.append("".join(span_html(s, is_sup(s, spans, ref)) for s in line["spans"]).strip())
     text = " ".join(lines)
     text = re.sub(r"(\w)- (\w)", r"\1\2", text)  # dehyphenate line breaks
-    text = re.sub(r"</b>\s*<b>|</i>\s*<i>", " ", text)
+    text = re.sub(r"</b>(\s*)<b>|</i>(\s*)<i>", lambda m: m.group(1) or m.group(2) or "", text)  # keep source spacing
     text = re.sub(r"</sup><sup>", "", text)
     return re.sub(r"\s+", " ", text).strip()
 
