@@ -92,6 +92,8 @@ beyond what was checked: there is no automatic accuracy metric.
 
 ## Optional
 
+- `uv run scripts/view.py FILE.en.pdf` opens the original and the translation side by side in the browser (synced scroll and
+  zoom, Italian / Side by side / English buttons). Offer it at delivery; it runs until stopped, so start it in the background.
 - `--bilingual` interleaves each translated page with its original (uses page copying; may fail on damaged PDFs).
 - `--no-labels` skips picture-text OCR (faster, leaves figure text in Italian).
 - Local UI: `uv run --extra ui app.py` (folder picker, cost preview, model and effort choice, side-by-side review).

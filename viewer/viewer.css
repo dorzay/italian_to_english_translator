@@ -1,0 +1,117 @@
+:root {
+  --bar: #1f2328;
+  --bar-text: #e6e8eb;
+  --bar-muted: #9aa1a9;
+  --accent: #4f8cff;
+  --canvas-bg: #e4e6ea;
+  --page-gap: 12px;
+  --pad: 16px;
+  color-scheme: light;
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--canvas-bg); }
+
+/* toolbar */
+.toolbar {
+  display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  padding: 8px 14px; background: var(--bar); color: var(--bar-text);
+}
+.group { display: flex; align-items: center; gap: 4px; }
+.toolbar button, .toolbar select, .toolbar input {
+  font: inherit; color: var(--bar-text); background: #2d333b;
+  border: 1px solid #444c56; border-radius: 6px; height: 30px;
+}
+.toolbar button { padding: 0 10px; cursor: pointer; }
+.toolbar button:hover { background: #373e47; }
+.toolbar button:focus-visible, .toolbar select:focus-visible, .toolbar input:focus-visible, .scroller:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 1px;
+}
+.nav button, .zoom button { width: 30px; padding: 0; font-size: 18px; line-height: 1; }
+.modes { gap: 0; }
+.modes button { border-radius: 0; margin-left: -1px; }
+.modes button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
+.modes button:last-child { border-radius: 0 6px 6px 0; }
+.modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; position: relative; }
+.page-box { display: flex; align-items: center; gap: 6px; color: var(--bar-muted); }
+.page-box input { width: 4.2em; text-align: right; padding: 0 6px; -moz-appearance: textfield; }
+.page-box input::-webkit-inner-spin-button { -webkit-appearance: none; }
+.zoom select { padding: 0 6px; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+
+/* panes */
+main { flex: 1; display: flex; min-height: 0; }
+.pane { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.pane + .pane { border-left: 1px solid #c4c8ce; }
+main[data-mode="it"] #pane-en, main[data-mode="en"] #pane-it { display: none; }
+.pane-head {
+  display: flex; gap: 8px; align-items: baseline; padding: 5px 12px;
+  background: #f6f7f9; border-bottom: 1px solid #d6d9de; font-size: 12px; color: #57606a;
+  white-space: nowrap; overflow: hidden;
+}
+.pane-head .lang { font-weight: 600; color: #1f2328; text-transform: uppercase; letter-spacing: 0.04em; }
+.pane-head .name { overflow: hidden; text-overflow: ellipsis; }
+.scroller { flex: 1; overflow: auto; overscroll-behavior: contain; }
+.pages { position: relative; padding: var(--pad); width: max-content; min-width: 100%; }
+
+.page {
+  position: relative; margin: 0 auto var(--page-gap); background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 1px rgb(0 0 0 / 0.04);
+  /* variables PDF.js's text layer sizes itself with */
+  --user-unit: 1;
+  --total-scale-factor: calc(var(--scale-factor) * var(--user-unit));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+}
+.page canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.message {
+  position: fixed; left: 50%; top: 45%; transform: translateX(-50%); margin: 0;
+  padding: 10px 16px; border-radius: 8px; background: rgb(31 35 40 / 0.85); color: #fff;
+}
+.message[hidden] { display: none; }
+
+/* PDF.js text layer (from pdfjs-dist web/pdf_viewer.css, trimmed): transparent text over the canvas, selectable */
+.textLayer {
+  position: absolute; text-align: initial; inset: 0; overflow: clip; opacity: 1; line-height: 1;
+  letter-spacing: normal; word-spacing: normal; text-size-adjust: none; -webkit-text-size-adjust: none;
+  forced-color-adjust: none; transform-origin: 0 0; caret-color: CanvasText; z-index: 0;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.textLayer :is(span, br) {
+  color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text;
+}
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: color-mix(in srgb, AccentColor, transparent 60%); color: transparent; }
+.textLayer br::selection { background: transparent; }
+.textLayer .endOfContent {
+  display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none;
+}
+.textLayer.selecting .endOfContent { top: 0; }
+
+/* file picker */
+dialog { border: 0; border-radius: 10px; padding: 22px 24px; width: min(460px, 92vw); box-shadow: 0 10px 40px rgb(0 0 0 / 0.3); }
+dialog::backdrop { background: rgb(31 35 40 / 0.6); }
+dialog h1 { margin: 0; font-size: 18px; }
+dialog p { margin: 6px 0 16px; color: #57606a; }
+dialog label { display: block; margin-bottom: 14px; font-weight: 600; }
+dialog input { display: block; margin-top: 4px; width: 100%; font: inherit; font-weight: 400; }
+dialog .error { padding: 8px 12px; border-radius: 6px; background: #ffebe9; border: 1px solid #ff8182; color: #82071e; }
+dialog .actions { display: flex; justify-content: flex-end; gap: 8px; }
+dialog button { font: inherit; padding: 6px 16px; border-radius: 6px; border: 1px solid #c4c8ce; background: #f6f7f9; cursor: pointer; }
+dialog button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }

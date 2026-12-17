@@ -18,12 +18,31 @@ mkdir -p input && cp ~/my-pdfs/*.pdf input/
 uv run scripts/inspect_pdf.py input                 # digital or scan? rough cost
 uv run scripts/translate_all.py input               # -> input/translated/NAME.en.pdf
 uv run scripts/verify.py input/NAME.pdf input/translated/NAME.en.pdf   # quality gate + pages to look at
+uv run scripts/view.py input/translated/NAME.en.pdf                    # read it side by side with the original
 ```
 
 Prerequisite: [Claude Code](https://claude.com/claude-code) installed and signed in (found on `PATH`, in the VS Code extension, or via `CLAUDE_BIN`).
 
 Single file: `uv run scripts/translate_pdf.py FILE.pdf [--model sonnet|opus|haiku] [--effort medium] [--pages 1-20] [--bilingual] [--no-labels]`.
 Defaults (`sonnet`, `medium`) are the reference quality. A partial `--pages` run is a cheap preview.
+
+## Side-by-side viewer
+
+`uv run scripts/view.py input/translated/NAME.en.pdf` opens the Italian original and the English translation in your browser
+(the Gradio app has an **Open side-by-side viewer** button that does the same).
+
+Run `uv run scripts/view.py` with no file, or click **Load Files**, to pick the two PDFs from your computer. The viewer shows an
+error if they do not match: different page counts, page sizes or numbers in the text.
+The browser keeps a copy of the pair you loaded, so a refresh shows it again.
+
+The viewer is also published at <https://dorzay.github.io/italian_to_english_translator/> (no install needed): `viewer/` is a
+static site, deployed by GitHub Pages on every push to `master` that changes it. The PDFs stay in the visitor's browser.
+
+- **Italian / Side by side / English** buttons (keys `1` `2` `3`).
+- Scrolling, page changes and zoom apply to both sides. Jump with the page box, `←` `→`.
+- Zoom with `+` `−` `0` (fit width), the zoom menu, pinch, or Ctrl/Cmd + wheel.
+- Text is selectable and the browser's Find (Cmd/Ctrl+F) works, using the bundled PDF.js. Everything stays on your computer:
+  the server listens on `127.0.0.1` only.
 
 ## Using it with Claude Code
 
@@ -64,6 +83,8 @@ input.pdf ─► extract.py ─► chunks/*.json ─► claude -p ─► out/*.j
 .claude/skills/translate-italian-pdf/   the main skill: how to operate everything
 scripts/   check_setup, inspect_pdf, translate_pdf, translate_all, verify, qa      (commands)
            extract, labels, typeset, apply, evaluate, common                       (pipeline)
+           view                                                                    (side-by-side viewer)
+viewer/    the viewer page (HTML, CSS, JS) and bundled PDF.js
 app.py     optional local Gradio UI:  uv run --extra ui app.py
 glossary.md   Italian → English terms added to every prompt; grow it as you spot errors
 fonts/ tessdata/   bundled PT Serif, Carlito and the tesseract Italian model (see THIRD_PARTY.md)

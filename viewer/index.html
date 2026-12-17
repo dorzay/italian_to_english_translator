@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Italian ↔ English viewer</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1' y='2' width='6' height='12' rx='1' fill='%23009246'/%3E%3Crect x='9' y='2' width='6' height='12' rx='1' fill='%234f8cff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <dialog id="open-dialog" aria-labelledby="open-title">
+    <form id="open-form">
+      <h1 id="open-title">Open two PDFs</h1>
+      <p>The files stay on your computer.</p>
+      <label>Italian original <input type="file" id="file-it" accept="application/pdf,.pdf" required></label>
+      <label>English translation <input type="file" id="file-en" accept="application/pdf,.pdf" required></label>
+      <p id="open-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" id="open-cancel">Cancel</button>
+        <button type="submit" class="primary">Open</button>
+      </div>
+    </form>
+  </dialog>
+
+  <header class="toolbar" role="toolbar" aria-label="Viewer controls">
+    <div class="group modes" role="group" aria-label="View">
+      <button type="button" data-mode="it" title="Italian only (1)">Italian</button>
+      <button type="button" data-mode="both" title="Side by side (2)">Side by side</button>
+      <button type="button" data-mode="en" title="English only (3)">English</button>
+    </div>
+
+    <div class="group nav">
+      <button type="button" id="prev" title="Previous page (←)" aria-label="Previous page">‹</button>
+      <label class="page-box">
+        <span class="visually-hidden">Page</span>
+        <input id="page" type="number" inputmode="numeric" value="1" min="1" aria-label="Page number">
+        <span id="count">/ –</span>
+      </label>
+      <button type="button" id="next" title="Next page (→)" aria-label="Next page">›</button>
+    </div>
+
+    <button type="button" id="open-files">Load Files</button>
+
+    <div class="group zoom">
+      <button type="button" id="zoom-out" title="Zoom out (−)" aria-label="Zoom out">−</button>
+      <select id="zoom" aria-label="Zoom">
+        <option value="page-width">Fit width</option>
+        <option value="page-fit">Fit page</option>
+        <option value="0.5">50%</option>
+        <option value="0.75">75%</option>
+        <option value="1">100%</option>
+        <option value="1.25">125%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+        <option value="3">300%</option>
+        <option value="4">400%</option>
+        <option value="custom" hidden></option>
+      </select>
+      <button type="button" id="zoom-in" title="Zoom in (+)" aria-label="Zoom in">+</button>
+    </div>
+  </header>
+
+  <main id="panes" data-mode="both">
+    <section class="pane" id="pane-it" lang="it" aria-label="Italian original">
+      <div class="pane-head"><span class="lang">Italian</span><span class="name"></span></div>
+      <div class="scroller" tabindex="0"><div class="pages"></div></div>
+    </section>
+    <section class="pane" id="pane-en" lang="en" aria-label="English translation">
+      <div class="pane-head"><span class="lang">English</span><span class="name"></span></div>
+      <div class="scroller" tabindex="0"><div class="pages"></div></div>
+    </section>
+  </main>
+
+  <p id="message" class="message" role="status">Loading…</p>
+
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

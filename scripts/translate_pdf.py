@@ -227,7 +227,7 @@ def main():
     first = int(args.pages.split("-")[0]) if args.pages else 1
     metrics = json.loads(Path(ROOT / "eval/history.jsonl").read_text().splitlines()[-1])
     Path(out_pdf + ".json").write_text(json.dumps({"first_page": first, "flagged": flagged, "metrics": metrics,
-                                                  "model": args.model, "effort": args.effort}))
+                                                  "model": args.model, "effort": args.effort, "bilingual": args.bilingual}))
     print(f"DONE {out_pdf}", flush=True)
 
 

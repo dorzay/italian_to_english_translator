@@ -78,3 +78,30 @@ def work_dir(pdf, pages=None):
     pdf = Path(pdf)
     digest = hashlib.sha1((str(pdf.resolve()) + str(pages)).encode()).hexdigest()[:6]
     return ROOT / "work" / f"{pdf.stem[-24:].replace(' ', '_')}-{digest}"
+
+
+def original_for(translated):
+    """The source PDF of a translation: FOLDER/translated/NAME.en.pdf (or NAME.p5-20.en.pdf, a page preview)
+    comes from FOLDER/NAME.pdf."""
+    translated = Path(translated)
+    stem = translated.name[: -len(".en.pdf")]
+    head, _, tail = stem.rpartition(".p")
+    if head and tail[:1].isdigit():
+        stem = head
+    return translated.parent.parent / (stem + ".pdf")
+
+
+def translation_for(original):
+    """FOLDER/NAME.pdf -> FOLDER/translated/NAME.en.pdf (where translate_pdf.py writes it by default)."""
+    original = Path(original)
+    return original.parent / "translated" / (original.stem + ".en.pdf")
+
+
+def sidecar(translated):
+    """Facts translate_pdf.py stores next to a translation: the first original page, the pages that need a look,
+    and whether the original pages were interleaved (--bilingual)."""
+    import json
+    f = Path(str(translated) + ".json")
+    data = json.loads(f.read_text()) if f.exists() else {}
+    return {"first_page": data.get("first_page", 1), "flagged": data.get("flagged", []),
+            "bilingual": data.get("bilingual", False)}

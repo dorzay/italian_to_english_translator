@@ -1,4 +1,5 @@
 """Local UI for the Italian -> English PDF translator.  Run: uv run app.py"""
+import atexit
 import json
 import os
 import signal
@@ -13,13 +14,15 @@ import pymupdf
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "scripts"))
-from common import inspect_pdf  # noqa: E402
+from common import inspect_pdf, original_for, sidecar  # noqa: E402
 
 DEFAULT_FOLDER = os.environ.get("TRANSLATOR_FOLDER", str(ROOT / "input"))  # put the PDFs you want translated here
 MODELS = ["sonnet", "opus", "haiku"]
 EFFORTS = ["medium", "high", "low", "xhigh", "max"]
 CHARS_PER_CHUNK, CHARS_PER_TOKEN = 5500, 3.6
 proc = {"p": None}
+viewer = {"p": None}  # the side-by-side viewer server, one at a time
+atexit.register(lambda: viewer["p"] and viewer["p"].poll() is None and viewer["p"].terminate())
 
 
 @lru_cache(maxsize=64)
@@ -143,23 +146,16 @@ def review_choices(folder):
     return gr.update(choices=[o.name for o in outs], value=outs[0].name if outs else None)
 
 
-def sidecar(folder, translated):
-    f = Path(folder).expanduser() / "translated" / (translated + ".json")
-    return json.loads(f.read_text()) if f.exists() else {"first_page": 1, "flagged": []}
-
-
-def original_for(folder, translated):
-    stem = translated[: -len(".en.pdf")]
-    stem = stem.rsplit(".p", 1)[0] if ".p" in stem and stem.rsplit(".p", 1)[1][:1].isdigit() else stem
-    return Path(folder).expanduser() / (stem + ".pdf")
+def translated_path(folder, translated):
+    return Path(folder).expanduser() / "translated" / translated
 
 
 def show(folder, translated, page):
     if not translated:
         return None, gr.update(), None
-    t = Path(folder).expanduser() / "translated" / translated
-    meta = sidecar(folder, translated)
-    o = original_for(folder, translated)
+    t = translated_path(folder, translated)
+    meta = sidecar(t)
+    o = original_for(t)
     td = pymupdf.open(t)
     page = max(1, min(int(page), len(td)))
     pix_t = td[page - 1].get_pixmap(dpi=90)
@@ -181,9 +177,23 @@ def show(folder, translated, page):
 
 
 def jump_flagged(folder, translated, page):
-    flagged = sidecar(folder, translated).get("flagged", []) if translated else []
+    flagged = sidecar(translated_path(folder, translated))["flagged"] if translated else []
     nxt = next((p for p in flagged if p > int(page)), flagged[0] if flagged else page)
     return nxt
+
+
+def open_viewer(folder, translated):
+    """Start scripts/view.py for this file (it opens the browser) and link to it."""
+    if not translated:
+        return "Pick a translated file first."
+    if viewer["p"] and viewer["p"].poll() is None:
+        viewer["p"].terminate()  # one viewer at a time
+    viewer["p"] = subprocess.Popen([sys.executable, str(ROOT / "scripts/view.py"), str(translated_path(folder, translated))],
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    first = viewer["p"].stdout.readline().strip()  # the URL, or the reason it could not start
+    if not first.startswith("http"):
+        return f"Could not open the viewer: {first or 'it stopped without a message'}"
+    return f"Opened in your browser: [{first}]({first}) (Italian, side by side, English; synced scrolling and zoom)"
 
 
 with gr.Blocks(title="Italian → English PDF translator") as demo:
@@ -215,6 +225,8 @@ with gr.Blocks(title="Italian → English PDF translator") as demo:
             which = gr.Dropdown(allow_custom_value=True, label="Translated file", scale=3)
             page = gr.Slider(1, 100, value=1, step=1, label="Page", scale=3)
             flag_btn = gr.Button("Next flagged page", scale=1)
+            viewer_btn = gr.Button("Open side-by-side viewer", variant="primary", scale=1)
+        viewer_note = gr.Markdown()
         view = gr.Image(label="Original (left) | Translation (right)", show_label=True)
         dl = gr.File(label="Download translated PDF")
 
@@ -228,6 +240,7 @@ with gr.Blocks(title="Italian → English PDF translator") as demo:
     for c in (which, page):
         c.change(show, [folder, which, page], [view, page, dl])
     flag_btn.click(jump_flagged, [folder, which, page], page)
+    viewer_btn.click(open_viewer, [folder, which], viewer_note)
 
 if __name__ == "__main__":
     demo.queue(default_concurrency_limit=1).launch(server_name="127.0.0.1", inbrowser=True)
