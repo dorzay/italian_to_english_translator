@@ -23,6 +23,12 @@ def alignment(block, page_left, page_right, page_width):
     if len(block["lines"]) != 1:
         return "left"
     sl = block["lines"][0]
+    if block.get("box"):  # table cell: judge against the cell, not the page
+        x0, _, x1, _ = block["box"]
+        left_pad, right_pad = sl["x0"] - x0, x1 - sl["x1"]
+        if abs(left_pad - right_pad) < 4 and left_pad > 6:
+            return "center"
+        return "right" if right_pad < left_pad - 6 else "left"
     narrow = sl["x1"] - sl["x0"] < 0.75 * (page_right - page_left)  # a full-width line only looks centred
     if narrow and abs((sl["x0"] + sl["x1"]) / 2 - page_width / 2) < 6 and sl["x0"] > 30:
         return "center"
@@ -35,7 +41,7 @@ def room_below(block, slots, siblings, images, page_height):
     """Free vertical space under the paragraph: distance to the next text line or image that overlaps it sideways."""
     x0, x1 = min(sl["x0"] for sl in slots), max(sl["x1"] for sl in slots)
     bottom = slots[-1]["y1"]
-    limit = page_height - 45
+    limit = min(page_height - 45, block["box"][3] - 1) if block.get("box") else page_height - 45
     for o in siblings:
         if o is block:
             continue
@@ -54,7 +60,9 @@ def slot_widths(block, siblings, images, page_right):
     A one-line paragraph may use the page's text column (page_right) because its own width says nothing about
     how much room there is."""
     right = max(sl["x1"] for sl in block["lines"])
-    if len(block["lines"]) == 1:
+    if block.get("box"):  # table cell: its whole width, never beyond it
+        right = block["box"][2] - 3
+    elif len(block["lines"]) == 1:
         right = max(right, page_right)
     others = [sl for o in siblings if o is not block for sl in o["lines"]]
     widths = []
@@ -143,6 +151,11 @@ def main():
             pitch = statistics.median(y - x for x, y in zip(bases, bases[1:])) if len(bases) > 1 else 1.25 * b["size"]
             room = room_below(b, slots, mine, images, page.rect.height)
             lines, scale = typeset.fit(words, widths, b["serif"], b["size"], spill=min(2, int(room // pitch)))
+            if b.get("box"):  # table cell: a word too long to wrap must not run across the column rule
+                widest = max(typeset.width(w, b["serif"], b["size"] * scale) for w in words)
+                if widest > max(widths):
+                    scale = max(typeset.MIN_SCALE, scale * max(widths) / widest)
+                    lines = typeset.layout(words, widths, b["serif"], b["size"] * scale)
             size = b["size"] * scale
             if b.get("kind") == "label":  # cover the whole original paragraph (and any extra lines) in the background colour
                 extra = max(0, len(lines) - len(slots))

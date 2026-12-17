@@ -42,13 +42,15 @@ input.pdf ─► extract.py ─► chunks/*.json ─► claude -p ─► out/*.j
 
 1. **Extract** (`extract.py`): PyMuPDF reads every text block with its geometry, font, colour and bold/italic/superscript runs. Blocks
    are joined into paragraphs (text wrapped around an image stays one sentence; list items stay separate) and grouped into chunks of
-   about 6,000 characters of `{id: text}`. Geometry never goes to the model.
+   about 6,000 characters of `{id: text}`. Ruled tables are read cell by cell (PyMuPDF's lines can run across cells), and
+   letter-spaced headings ("C A P I T O L O") are closed up into words. Geometry never goes to the model.
 2. **Picture text** (`labels.py`): many PDFs hold text in pictures (anatomy labels, slide text boxes, tables drawn as images). The page is
    rendered with its real text blanked and OCR'd with tesseract in three passes (page layout, sparse labels, background-normalised for
    text on coloured fills). Lines are split at column gaps and gutters into paragraphs and table cells; size, bold and colour are
    estimated from the pixels. Labels on photos are skipped rather than painted over.
 3. **Translate** (`translate_pdf.py`): each chunk goes to `claude -p` (no tools, minimal system prompt, glossary included) and is
-   cached. A **validator** rejects blocks that are still Italian, implausibly long or short, changed numbers or markup, or copied under
+   cached; when a code change re-extracts a document, blocks whose text did not change reuse their earlier translation, so
+   only the changed ones go to the model. A **validator** rejects blocks that are still Italian, implausibly long or short, changed numbers or markup, or copied under
    another id, and retranslates them in small batches. The prompt tells the model about damaged ligatures some PDFs have ("ti" as 6 or ?).
 4. **Apply** (`apply.py`, `typeset.py`): original text is redacted (images and vector art untouched) and the English is set line by line
    into the original line slots with bundled PT Serif / Carlito, so wrapped text keeps its shape. Picture text is covered with the

@@ -75,14 +75,35 @@ def check(src, data):
     return bad
 
 
-def translate_chunk(path, out_dir, model, effort, glossary):
+def chunk_digest(chunk_text, glossary, model, effort):
+    return hashlib.sha1((chunk_text + glossary + model + str(effort) + PROMPT).encode()).hexdigest()
+
+
+def known_translations(work, glossary, model, effort):
+    """{italian: english} for every block of a cached chunk with the same glossary, model and prompt. Read before a
+    re-extraction, so that blocks whose text did not change are not sent to the model again even if the chunk
+    boundaries moved. Blocks that still failed validation are reused too: they were already retried when translated."""
+    memo = {}
+    for path in sorted((work / "chunks").glob("*.json")):
+        out = work / "out" / path.name
+        stamp = out.with_suffix(".sha")
+        if out.exists() and stamp.exists() and stamp.read_text() == chunk_digest(path.read_text(), glossary, model, effort):
+            src, data = json.loads(path.read_text()), json.loads(out.read_text())
+            memo.update({v: data[k] for k, v in src.items() if k in data})
+    return memo
+
+
+def translate_chunk(path, out_dir, model, effort, glossary, memo=None):
     out = out_dir / path.name
     src = json.loads(path.read_text())
     stamp = out.with_suffix(".sha")
-    digest = hashlib.sha1((path.read_text() + glossary + model + str(effort) + PROMPT).encode()).hexdigest()
+    digest = chunk_digest(path.read_text(), glossary, model, effort)
     if out.exists() and stamp.exists() and stamp.read_text() == digest:
         return  # cached: same source text, glossary and model as when it was translated
-    data = ask(src, model, effort, glossary)
+    data = {k: memo[v] for k, v in src.items() if v in (memo or {})}  # blocks translated before, in another chunk
+    todo = {k: v for k, v in src.items() if k not in data}
+    if todo:
+        data.update(ask(todo, model, effort, glossary))
     note = "Some earlier translations were wrong (left in Italian, mixed up, or changed numbers). Translate each fragment faithfully, one by one.\n"
     for size in (6, 1):  # retry failing blocks in small batches, then one at a time
         bad = sorted(check(src, data))
@@ -128,16 +149,23 @@ def main():
     if args.pages:
         print(f"STAGE slicing pages {args.pages}", flush=True)
         pdf = page_slice(pdf, args.pages, work / "input.pdf")
+    glossary = (ROOT / "glossary.md").read_text()
+    memo = known_translations(work, glossary, args.model, args.effort)
     print("STAGE extracting text and figure labels", flush=True)
     extract = [*py, ROOT / "scripts/extract.py", pdf, work]
     subprocess.run(extract + (["--labels"] if labels.available() and not args.no_labels else []), check=True)
     out_dir = work / "out"
     out_dir.mkdir(exist_ok=True)
-    glossary = (ROOT / "glossary.md").read_text()
     chunks = sorted((work / "chunks").glob("*.json"))
+    for old in out_dir.glob("*.json"):
+        if not (work / "chunks" / old.name).exists():  # left over from an extraction with more chunks
+            old.unlink()
+            old.with_suffix(".sha").unlink(missing_ok=True)
+    if memo:
+        print(f"reusing {len(memo)} block translations from the cache", flush=True)
     print(f"STAGE translating {len(chunks)} chunks with {args.model}" + (f" ({args.effort})" if args.effort else ""), flush=True)
     with ThreadPoolExecutor(args.jobs) as ex:
-        futures = [ex.submit(translate_chunk, c, out_dir, args.model, args.effort, glossary) for c in chunks]
+        futures = [ex.submit(translate_chunk, c, out_dir, args.model, args.effort, glossary, memo) for c in chunks]
         for i, f in enumerate(as_completed(futures), 1):
             f.result()
             print(f"PROGRESS {i}/{len(chunks)}", flush=True)

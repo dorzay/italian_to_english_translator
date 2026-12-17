@@ -35,6 +35,50 @@ def is_serif(span):
     return bool(span["flags"] & SERIF)
 
 
+def unspace(chars, size):
+    """Text of a span; letter-spaced text ("C A P I T O L O  1") is closed up into words. A space that is
+    only letter spacing touches the next character, while a real word space leaves a gap after it."""
+    text = "".join(c["c"] for c in chars)
+    words = text.split()
+    if len(words) < 6 or sum(len(w) == 1 and w.isalpha() for w in words) < 0.8 * len(words):  # not ") / Stadio A ("
+        return text
+    return "".join(c["c"] for i, c in enumerate(chars)
+                   if not (c["c"] == " " and i + 1 < len(chars) and chars[i + 1]["bbox"][0] - c["bbox"][2] < 0.2 * size))
+
+
+def text_dict(page, clip=None):
+    """page.get_text("dict"), with letter-spaced spans closed up (built from "rawdict", which has character boxes)."""
+    d = page.get_text("rawdict", clip=clip)
+    for blk in d["blocks"]:
+        for line in blk.get("lines", []):
+            for s in line["spans"]:
+                s["text"] = unspace(s.pop("chars"), s["size"])
+    return d
+
+
+def table_cells(page):
+    """Ruled tables: their areas, and one text block per cell. PyMuPDF's own blocks can run a line across
+    several cells, which scrambles the cells' text."""
+    try:
+        tables = page.find_tables().tables
+    except Exception:  # table detection is a heuristic: never let it stop the extraction
+        return [], []
+    areas, cells = [], []
+    for ti, t in enumerate(tables):
+        areas.append(pymupdf.Rect(t.bbox))
+        rects = sorted((pymupdf.Rect(c) for c in t.cells if c), key=lambda r: (round(r.y0), r.x0))  # row by row
+        for ci, r in enumerate(rects):
+            lines = [l for b in text_dict(page, r)["blocks"] if b["type"] == 0 for l in b["lines"]]
+            if lines:
+                cells.append({"number": f"t{ti}c{ci}", "lines": lines, "box": [round(v, 1) for v in r]})
+    return areas, cells
+
+
+def in_areas(bbox, areas):
+    x, y = (bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2
+    return any(a.x0 <= x <= a.x1 and a.y0 <= y <= a.y1 for a in areas)
+
+
 LIGATURES = str.maketrans({"ﬁ": "fi", "ﬂ": "fl", "ﬀ": "ff", "ﬃ": "ffi", "ﬄ": "ffl", "ﬅ": "st", "ﬆ": "st"})
 
 
@@ -156,7 +200,7 @@ def split_paragraphs(block, images=()):
             groups.append([])
         groups[-1].append(line)
         prev_y, after_blank, prev_line = y, False, line
-    return [{"lines": g, "number": f"{block['number']}_{i}"} for i, g in enumerate(groups)]
+    return [{"lines": g, "number": f"{block['number']}_{i}", "box": block.get("box")} for i, g in enumerate(groups)]
 
 
 def line_slots(block):
@@ -179,7 +223,8 @@ def merge_fragments(blocks):
     out = []
     for b in blocks:
         prev = out[-1] if out else None
-        if (prev and prev["page"] == b["page"] and abs(prev["size"] - b["size"]) < 0.6 and not b["bullet"]
+        if (prev and prev["page"] == b["page"] and prev.get("box") == b.get("box")  # never across table cells
+                and abs(prev["size"] - b["size"]) < 0.6 and not b["bullet"]
                 and abs(prev["lines"][0]["x0"] - b["lines"][0]["x0"]) < 8):
             plain_prev = re.sub(r"<[^>]+>", "", prev["src"])
             plain_next = re.sub(r"<[^>]+>", "", b["src"]).lstrip()
@@ -204,14 +249,22 @@ def main():
 
     work = Path(args.workdir)
     (work / "chunks").mkdir(parents=True, exist_ok=True)
+    for old in (work / "chunks").glob("*.json"):
+        old.unlink()  # a re-extraction may produce fewer chunks
     doc = pymupdf.open(args.pdf)
     blocks = []
     picture_text = labels.detect_all(doc) if args.labels else {}
     for pno, page in enumerate(doc):
         page_blocks = []
         images = [pymupdf.Rect(i["bbox"]) for i in page.get_image_info()]
-        raw = [x for blk in page.get_text("dict")["blocks"] if blk["type"] == 0 and blk["lines"]
-               for x in split_paragraphs(blk, images)]
+        areas, cells = table_cells(page)
+        raw = []
+        for blk in text_dict(page)["blocks"]:
+            if blk["type"] == 0:
+                blk["lines"] = [l for l in blk["lines"] if not in_areas(l["bbox"], areas)]  # table text comes from cells
+                if blk["lines"]:
+                    raw += split_paragraphs(blk, images)
+        raw += [x for cell in cells for x in split_paragraphs(cell, images)]
         for b in raw:
             if any(l["dir"] != (1.0, 0.0) for l in b["lines"]):
                 continue  # skip rotated text
@@ -233,6 +286,7 @@ def main():
                 "color": f"#{main_span['color']:06x}",
                 "serif": is_serif(main_span),
                 "src": src,
+                **({"box": b["box"]} if b.get("box") else {}),  # table cell: the typesetter stays inside it
             })
         blocks += merge_fragments(page_blocks)
         blocks += picture_text.get(pno, [])

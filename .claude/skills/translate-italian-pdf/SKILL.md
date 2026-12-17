@@ -54,7 +54,7 @@ A folder (smallest first, skips scans and files that already have output):
 uv run scripts/translate_all.py FOLDER              # add --overwrite to redo, --model/--effort to change
 ```
 Run it in the background and watch the log: stages are `extracting`, `translating N chunks` with `PROGRESS i/N`, `typesetting`, `scoring`,
-then `DONE`. Roughly 3 minutes for 60 pages, 10 minutes for 190 pages. Progress is cached per chunk in `work/<name>-<hash>/`, so after
+then `DONE`. Roughly 3 minutes for 60 pages, 10 minutes for 190 pages. Progress is cached per chunk in `work/<name>-<hash>/` (and reused per block after an extraction change), so after
 any interruption **run the same command again** and it resumes. Lines starting `WARN` are normal in small numbers (shrunk blocks, a
 block the validator still doubts; the validator wrongly flags ordinals like 2° and decimal commas).
 
@@ -83,7 +83,7 @@ Then **look at the rendered pages** (flagged ones first, then the spread). Thing
 | A run fails mid-way | rate limit or timeout | run the same command again |
 | Output is far slower than expected | opus/high on a big file | prefer sonnet/medium for bulk, opus only for hard files |
 
-After code changes run `uv run pytest` (17 tests, no model calls) and re-verify one earlier document to catch regressions.
+After code changes run `uv run pytest` (no model calls) and re-verify one earlier document to catch regressions.
 
 ### 6. Deliver
 Report to the user: output path(s), page counts, the verify verdict and key numbers, what you looked at, known imperfections you saw,
